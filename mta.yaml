@@ -1,0 +1,84 @@
+_schema-version: "3.1"
+ID: capdbrdpp_qas
+description: A simple CAP project.
+version: 1.0.0
+modules:
+- name: capdbrdpp_qas-srv
+  type: nodejs
+  path: gen/srv
+  provides:
+  - name: srv-api
+    properties:
+      srv-url: ${default-url}
+  requires:
+  - name: capdbrdpp_qas-db
+  # - name: capdbrdpp_qas-db
+  - name: uaa_capdbrdpp_qas
+  parameters:
+    disk-quota: 512M
+    memory: 256M
+  build-parameters:
+    ignore: ["*default-env.json*", "./mta_archives","./db/node_modules","./app","./db/*.env","/node_modules","./capdbrdpp_qasar/node_modules"]
+- name: capdbrdpp_qasar
+  type: approuter.nodejs
+  path: capdbrdpp_qasar
+  requires:
+  # - name: capdbrdpp_qas_html_repo_runtime
+  # - name: capdbrdpp_qas-db
+  - name: uaa_capdbrdpp_qas
+  - name: srv-api
+    group: destinations
+    properties:
+      name: srv-api
+      url: ~{srv-url}
+      forwardAuthToken: true
+  parameters:
+    disk-quota: 512M
+    memory: 256M
+  build-parameters:
+    ignore: ["*default-env.json*", ".env"]
+
+- name: capdbrdpp_qas-db-deployer
+  type: hdb
+  path: gen/db  
+  build-parameters:
+    ignore: ["default-env.json",".env", "*node_modules*","*wsCAP*"]
+  parameters:
+    buildpack: nodejs_buildpack
+    disk-quota: 512M
+    memory: 256M
+  requires:
+   # 'hana' and 'xsuaa' resources extracted from CAP configuration
+   - name: capdbrdpp_qas-db
+
+resources:
+# - name: capdbrdpp_qas_html_repo_runtime
+#   type: org.cloudfoundry.managed-service
+#   parameters:
+#     service: html5-apps-repo
+#     service-plan: app-runtime
+
+  - name: capdbrdpp_qas-db
+  # - name: capdbrdpp_qas-db
+    type: com.sap.xs.hdi-container
+    parameters:
+      service: hana  # or 'hanatrial' on trial landscapes
+      service-plan: hdi-shared
+    properties:
+      hdi-service-name: ${service-name}
+
+  - name: uaa_capdbrdpp_qas
+    type: org.cloudfoundry.managed-service
+    parameters:
+      path: ./xs-security.json
+      service: xsuaa
+      service-name: capdbrdpp_qas-xsuaa-service
+      service-plan: application
+parameters:
+  enable-parallel-deployments: true
+build-parameters:
+  before-all:
+  - builder: custom
+    commands:
+       - npm install --production
+       - npx -p @sap/cds-dk@6.0.3 cds build --production
